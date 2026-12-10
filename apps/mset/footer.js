@@ -1,7 +1,6 @@
 import {viewerURL, embedMarkup} from './share.js';
 import defaultPalette from './default-palette.json' with {type: 'json'};
 import createFooter from './footer-ui.js';
-import {paletteWithStops} from './palettes.js';
 
 // Order matches the x2cui action IDs in footer-ui.x. Native inputs supply
 // browser accessibility and invoke the viewer's existing navigation handlers.
@@ -30,29 +29,29 @@ const initialValues = sharedPalette ?? [defaultPalette.seed, defaultPalette.rota
 
 export function initialColors() { return initialValues.join(','); }
 
-export async function mountFooter(viewport, setPalette, viewFragment) {
+export async function mountFooter(viewport, setPalette, readRamp, setDepth, viewFragment, zoomView, beginMove, moveView) {
   const byId = id => document.getElementById(id);
   const overlay = byId('controls-overlay'), canvas = viewport.querySelector('canvas');
   const elements = names.map(name => name === 'depth' ? viewport.querySelector('.zoom-slider') : byId(name));
   const wasm = await createFooter({canvas: overlay});
   if (!wasm._footer_init()) throw Error('Could not initialize the WebGL 2 controls.');
   const test = new URLSearchParams(location.search).has('test');
-  let lastView, paletteKey, expanded = false, popup = 0;
+  let lastView, paletteKey, popup = 0;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let revealPhase = 0, revealTarget = false;
   let layoutFrames = 0;
-  let raf, wakeup, hideTimer, pointer, revealPointer, slider, hovering, previousTime = performance.now();
+  let raf, wakeup, slider, previousTime = performance.now();
   let rect = overlay.getBoundingClientRect(), frames = 0;
-  let mouse, pressedControl;
+  let mouse;
   const paletteNames = ['rotation', 'stops', 'cycles', 'phase', 'saturation', 'contrast', 'brightness'];
   const depth = elements[names.indexOf('depth')];
 
   function refreshPalette() {
     const settings = paletteSettings(wasm);
     const [seed, angle, stops, saturation, contrast, brightness, index, cycles] = settings;
+    setPalette(paletteFields.map(([i]) => settings[i]).join(','));
     const key = [seed, stops, contrast].join('/');
     if (key !== paletteKey) {
-      const {colors, positions} = paletteWithStops(seed, stops, contrast);
+      const {colors, positions} = readRamp(stops);
       wasm.HEAPU8.set(colors, Number(wasm._footer_colors()));
       new Float32Array(wasm.HEAPU8.buffer, Number(wasm._footer_positions()), positions.length).set(positions);
       wasm._footer_set_ramp_count(positions.length);
@@ -61,8 +60,6 @@ export async function mountFooter(viewport, setPalette, viewFragment) {
     byId('previous').disabled = index === 0;
     const dialValues = [angle, stops, cycles, angle, saturation, contrast, brightness];
     paletteNames.forEach((name,i) => { byId(name).value = dialValues[i]; });
-    const values = paletteFields.map(([i]) => settings[i]);
-    setPalette(values.join(','));
   }
   function refresh() {
     const view = [depth.valueAsNumber,
@@ -116,34 +113,30 @@ export async function mountFooter(viewport, setPalette, viewFragment) {
     intent.searchParams.set('url', link);
     window.open(intent.href, '_blank', 'noopener');
   }
-  function step(direction) {
-    if (popup & 2) {
-      wasm._footer_adjust(names.indexOf('cancel-palette'),0);
-      draw();
-    }
-    wasm._mandelbrot_footer_step(direction, crypto.getRandomValues(new Uint32Array(1))[0]);
-    refreshPalette();
-    schedule();
-  }
   function emit(element, type) { element.dispatchEvent(new Event(type, {bubbles:true})); }
   function actions(bits) {
+    if (wasm._footer_palette_changed(bits)) {refreshPalette(); schedule();}
     for (let id=1;id<names.length;id++) {
       if (!(bits & (1 << id))) continue;
       const el = elements[id], name = names[id];
-      if (name === 'previous' || name === 'next') step(name === 'previous' ? -1 : 1);
-      else if (paletteNames.includes(name) || name === 'reset-palette') {refreshPalette(); schedule();}
-      else if (name === 'depth') {
-        // CUI can normalize a float to its step on a layout-only frame.
-        // A seek must originate from a change to the browser control value.
+      if (name === 'depth') {
         const previous = el.value;
         el.value = wasm._footer_depth();
-        if (el.value === previous) continue;
-        emit(el,'input');
-        if (pointer !== undefined) slider = el;
-        else emit(el,'change');
+        const position = el.valueAsNumber;
+        if (el.value !== previous) {
+          emit(el,'input');
+          if (wasm._footer_held()) slider = el;
+          else emit(el,'change');
+        }
+        setDepth(position);
       } else el.click();
     }
   }
+  function seek() {
+    wasm._footer_seek(depth.valueAsNumber);
+    actions(wasm._footer_events());
+  }
+  depth.addEventListener('input',seek);
   function showPopupState(value) {
     popup = value;
     byId('knobs').hidden = !(value & 2);
@@ -158,23 +151,11 @@ export async function mountFooter(viewport, setPalette, viewFragment) {
     const now = performance.now(), ratio = devicePixelRatio;
     const w = Math.max(1,Math.round(rect.width*ratio)), h = Math.max(1,Math.round(rect.height*ratio));
     if (overlay.width !== w || overlay.height !== h) {overlay.width = w; overlay.height = h;}
-    const openFooter = expanded || !!(popup & 2);
-    const target = Number(openFooter);
-    const moving = revealPhase !== target;
-    // Traverse the same curve backwards when the pointer leaves. Reversing
-    // a transition partway keeps the row at its current position.
-    const elapsed = openFooter === revealTarget ? now - previousTime : 0;
-    revealTarget = openFooter;
-    if (reducedMotion.matches) revealPhase = target;
-    else if (openFooter) revealPhase = Math.min(1,revealPhase + elapsed / 180);
-    else revealPhase = Math.max(0,revealPhase - elapsed / 140);
-    const reveal = 1 - (1 - revealPhase) ** 3;
     const next = wasm._footer_frame(rect.width,rect.height,ratio,Math.min(.1,(now-previousTime)/1000),
-      reveal,Number(reducedMotion.matches));
-    // CUI exposes hit rectangles from the last completed layout.
-    if (moving) schedule();
+      now/1000,Number(reducedMotion.matches));
     previousTime = now; frames++;
-    if (next >= 0) wakeup = setTimeout(schedule, next * 1000);
+    if (next === 0) schedule();
+    else if (next > 0) wakeup = setTimeout(schedule, next * 1000);
     const open = wasm._footer_popup();
     if (open !== popup) {
       showPopupState(open);
@@ -191,120 +172,74 @@ export async function mountFooter(viewport, setPalette, viewFragment) {
     const [x,y,w,h] = values;
     return {x,y,w,h};
   }
-  function controlAt(x,y) {
-    for (let i=1;i<elements.length;i++) {
-      const b = bounds(i);
-      if (b.w && x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h) return names[i];
-    }
-  }
-  function isDial(name) {return name && name !== 'rotation' && paletteNames.includes(name);}
+  // Match the CanvasGesture routing results and CUI cursor constants.
+  const route = {none:0, plot:1, footer:2, reveal:3, leave:4, redraw:5};
+  const cursors = ['default','pointer','text','ew-resize','ns-resize'];
   function updateCursor() {
-    const {x,y} = mouse;
-    const name = pressedControl ?? controlAt(x,y);
-    let cursor = 'crosshair';
-    if (isDial(name)) cursor = 'ns-resize';
-    else if (name === 'rotation' || name === 'depth') cursor = 'ew-resize';
-    else if (name) cursor = byId(name)?.disabled ? 'default' : 'pointer';
-    else if (y >= rect.height-(expanded ? 56 : 22) || (popup && wasm._footer_over_panel(x,y))) cursor = 'default';
+    const cursor = cursors[wasm._viewer_cursor(mouse.x,mouse.y,rect.height)] ?? 'crosshair';
     if (cursor !== viewport.style.getPropertyValue('--viewer-cursor'))
       viewport.style.setProperty('--viewer-cursor',cursor);
   }
-  function reveal() {
-    clearTimeout(hideTimer); hideTimer = 0;
-    if (!expanded) {expanded = true; draw(); schedule();}
-  }
-  function hide(delay) {
-    if (!expanded || hideTimer || viewport.querySelector('.accessible').contains(document.activeElement)) return;
-    hideTimer = setTimeout(() => {hideTimer=0; expanded=false; schedule();}, delay);
-  }
+  function reveal() { if (wasm._footer_reveal()) {draw(); schedule();} }
   const modifiers = e => Number(e.shiftKey) + 2*Number(e.ctrlKey) + 4*Number(e.altKey) + 8*Number(e.metaKey);
   function consume(e) { e.preventDefault(); e.stopImmediatePropagation(); }
+  const phases = {pointerdown:0, pointermove:1, pointerup:2, pointercancel:3, lostpointercapture:3, pointerleave:4};
   function handlePointer(e) {
-    if (!e.isPrimary || (e.type==='pointerdown' && e.button!==0)) return;
-    // A drag that started on the fractal belongs to its existing gesture handler.
-    if (pointer === undefined && e.buttons && e.type !== 'pointerdown') return;
-    if (pointer === undefined && (e.type==='pointerup' || e.type==='pointercancel')) return;
+    // HTML buttons and ranges keep their native focus and activation.
+    if (e.target !== canvas && e.target !== overlay && e.target !== viewport) return;
+    const phase = phases[e.type];
+    if (phase === 0 && e.button !== 0) return;
     rect = overlay.getBoundingClientRect();
-    const x=e.clientX-rect.left, y=e.clientY-rect.top;
-    if (e.pointerType === 'mouse') {mouse = {x,y}; updateCursor();}
-    const down=e.type==='pointerdown', move=e.type==='pointermove';
-    const zone=y >= rect.height-(expanded ? 64 : 24);
-    if (down && zone && !expanded && e.pointerType !== 'mouse') {
-      // The row moves into the original touch location. This first tap
-      // reveals it without activating a button that was hidden on contact.
-      reveal();
-      revealPointer = pointer = e.pointerId;
-      overlay.setPointerCapture(pointer);
-    }
-    if (e.pointerId === revealPointer) {
-      consume(e);
-      if (!down && !move) { revealPointer = pointer = undefined; hide(2200); }
-      return;
-    }
-    if (zone && (down || (move && e.pointerType==='mouse'))) reveal();
-    else if (move && !e.buttons) hide(250);
-    const name = controlAt(x,y);
-    const over = zone || name || (popup && wasm._footer_over_panel(x,y)) ||
-      (move && wasm._footer_over_info(x,y));
-    const probeOutside = down && popup && !over;
-    if (down && (popup & 2) && !name && !wasm._footer_over_panel(x,y)) {
-      byId('accept-palette').click();
-      if (!zone) return;
-    } else if (probeOutside) {
-      // CUI dismisses an open card on an outside press. Let that same
-      // press start a pan when it landed on the fractal.
-      wasm._footer_pointer(x,y,1); draw();
-      if (!popup) { wasm._footer_pointer(x,y,0); draw(); return; }
-    }
-    if (pointer !== e.pointerId && !over && !popup) {
-      if (hovering) {hovering=false; wasm._footer_leave(); schedule();}
-      return;
-    }
-    if (!move && !down && pointer !== e.pointerId) return;
-    consume(e); hovering=true;
-    if (down) {
-      pointer=e.pointerId;
-      pressedControl = name;
-      overlay.focus({preventScroll:true});
-      overlay.setPointerCapture(pointer);
-    }
-    if (!probeOutside) {
-      const cancelled = e.type === 'pointercancel';
-      wasm._footer_key(0,0,modifiers(e));
-      wasm._footer_pointer(cancelled ? -1 : x,cancelled ? -1 : y,move ? -1 : Number(down));
-      draw();
-    }
-    if (!move && !down) {
-      pointer=undefined; pressedControl=undefined;
-      if (mouse) updateCursor();
-      if (slider) {emit(slider,'change'); slider=undefined;}
-      if (e.pointerType !== 'mouse') hide(2200);
-    }
-  }
-  for (const type of ['pointerdown','pointermove','pointerup','pointercancel'])
-    viewport.addEventListener(type,handlePointer,true);
-  viewport.addEventListener('pointerleave', () => {
-    if (pointer === undefined) {
+    const x = e.clientX-rect.left, y = e.clientY-rect.top, isMouse = e.pointerType === 'mouse';
+    const target = wasm._viewer_pointer(phase,e.pointerId,x,y,canvas.width,canvas.height,
+      isMouse,e.isPrimary,!!e.buttons,modifiers(e),performance.now()/1000);
+    if (phase === 4) {
       mouse = undefined;
       viewport.style.removeProperty('--viewer-cursor');
-      wasm._footer_leave();
-      hide(250);
-      if (hovering) schedule();
-      hovering=false;
+    } else if (isMouse && phase < 3) {
+      mouse = {x,y};
+      updateCursor();
     }
+    if (target === route.none) return;
+    if (target === route.redraw || target === route.leave) {schedule(); return;}
+    if (phase === 0) {
+      const owner = target === route.plot ? canvas : overlay;
+      if (target === route.footer) overlay.focus({preventScroll:true});
+      owner.setPointerCapture(e.pointerId);
+    }
+    if (target === route.plot) {
+      if (phase === 1) moveView(...new Float64Array(wasm.HEAPU8.buffer,Number(wasm._plot_move()),5));
+      else {
+        const contacts = wasm._plot_contacts();
+        if (contacts) beginMove(contacts);
+        if (phase === 0 && popup) {draw(); schedule();}
+      }
+      e.preventDefault();
+      return;
+    }
+    consume(e);
+    if (target === route.footer || target === route.reveal) draw();
+    if (phase >= 2 && slider) {emit(slider,'change'); slider=undefined;}
+  }
+  for (const type of Object.keys(phases)) {
+    viewport.addEventListener(type,handlePointer,type !== 'pointerleave');
+  }
+  window.addEventListener('blur', () => {
+    wasm._viewer_blur();
+    if (slider) {emit(slider,'change'); slider=undefined;}
+    schedule();
   });
   viewport.addEventListener('wheel', e => {
     const r=overlay.getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top;
-    const name = controlAt(x,y);
-    if (!name && !(popup && wasm._footer_over_panel(x,y))) return;
-    // CUI scrolls 44 logical pixels per wheel unit.
-    const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
-      e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? r.height : 1;
-    consume(e);
-    wasm._footer_key(0,0,modifiers(e));
-    wasm._footer_pointer(x,y,-1);
-    wasm._footer_scroll(-e.deltaX*unit/44,-e.deltaY*unit/44);
-    draw();
+    e.preventDefault();
+    const command = wasm._footer_wheel(x,y,e.deltaX,e.deltaY,e.deltaMode,modifiers(e),canvas.width,canvas.height);
+    if (command) {
+      const [px,py,octaves] = new Float64Array(wasm.HEAPU8.buffer, Number(command), 3);
+      zoomView(px,py,octaves);
+    } else {
+      e.stopImmediatePropagation();
+      draw();
+    }
   }, {capture:true,passive:false});
   for (const type of ['keydown','keyup']) viewport.addEventListener(type,e => {
     if (e.key === 'Escape' ? !popup : e.target !== overlay) return;
@@ -317,15 +252,11 @@ export async function mountFooter(viewport, setPalette, viewFragment) {
   overlay.addEventListener('blur',()=>{wasm._footer_focus(0); schedule();});
   overlay.addEventListener('focus',()=>wasm._footer_focus(1));
   document.addEventListener('pointerdown',e=>{
-    if (popup && !viewport.contains(e.target)) {
-      if (popup & 2) byId('accept-palette').click();
-      else { wasm._footer_key(3,1,0); draw(); wasm._footer_key(3,0,0); draw(); }
-    }
+    if (popup && !viewport.contains(e.target)) {wasm._footer_dismiss(); draw(); schedule();}
   },true);
   for (const name of ['previous','next','tray','info','accept-palette','reset-palette','cancel-palette']) {
     byId(name).addEventListener('click', () => {
-      if (name === 'previous' || name === 'next') step(name === 'previous' ? -1 : 1);
-      else {wasm._footer_adjust(names.indexOf(name),0); draw(); schedule();}
+      wasm._footer_adjust(names.indexOf(name),0); draw(); schedule();
     });
   }
   for (const name of paletteNames) byId(name).addEventListener('input', () => {
@@ -333,9 +264,9 @@ export async function mountFooter(viewport, setPalette, viewFragment) {
   });
   const rotation = byId('rotation'), rampId = names.indexOf('rotation');
   rotation.addEventListener('keydown', e => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (!wasm._footer_ramp_key(keys.indexOf(e.key))) return;
     e.preventDefault();
-    wasm._footer_adjust(rampId,rotation.valueAsNumber + (e.key === 'ArrowLeft' ? -5 : 5)); draw();
+    draw();
   });
   byId('download-image').addEventListener('click', downloadImage);
   byId('post-view').addEventListener('click', postView);
@@ -347,11 +278,13 @@ export async function mountFooter(viewport, setPalette, viewFragment) {
     });
   const accessible = viewport.querySelector('.accessible');
   accessible.addEventListener('focusin',event => {
-    wasm._footer_mirror_focus(elements.indexOf(event.target)); reveal(); schedule();
+    wasm._footer_mirror_focus(elements.indexOf(event.target));
+    wasm._footer_keyboard(true,performance.now()/1000); draw(); schedule();
   });
   accessible.addEventListener('focusout',event => {
     if (accessible.contains(event.relatedTarget)) return;
-    wasm._footer_mirror_focus(0); hide(250); schedule();
+    wasm._footer_mirror_focus(0);
+    wasm._footer_keyboard(false,performance.now()/1000); schedule();
   });
   reducedMotion.addEventListener('change',schedule);
   new ResizeObserver(()=>{rect=overlay.getBoundingClientRect(); draw(); schedule();}).observe(overlay);
@@ -362,5 +295,5 @@ export async function mountFooter(viewport, setPalette, viewFragment) {
     bounds: name => bounds(names.indexOf(name)), reveal, frames: () => frames,
     rotate: degrees => {wasm._footer_adjust(rampId,degrees); draw();},
   };
-  return {refresh};
+  return {refresh, cancelGesture: wasm._plot_cancel};
 }

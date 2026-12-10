@@ -1,7 +1,6 @@
 import {createProjector} from './project.js';
 import createRenderer from './render.js';
 import {mountFooter, initialColors} from './footer.js';
-import {paletteWithStops} from './palettes.js';
 
 const canvas = document.querySelector('canvas'), viewport = canvas.closest('main');
 const slider = document.querySelector('.zoom-slider');
@@ -29,6 +28,7 @@ const software = bitmap ? new OffscreenCanvas(1, 1).getContext('2d', {alpha: fal
 const pool = [];
 let controls, colors, paintFrame = 0, inputPending = false, failed = false, completed = false;
 let inputFrame, wheelIdle = 0;
+let pinching = false;
 let pendingWorkers = 0, peakWorkers = 0, transfers = 0;
 const fade = params.get('fade') === '0' || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : .5;
 const jobs = Number(core._view_jobs());
@@ -126,7 +126,7 @@ for (let i = 0; i < Math.min(6, navigator.hardwareConcurrency || 1); i++) {
 function update(preserveCenter = false) {
   if (failed) return;
   applyAdjustment();
-  projector?.reset();
+  projector?.cameraChanged();
   projecting = newPass = false;
   if (!core._view_frame(canvas.width, canvas.height, preserveCenter))
     return fail(new Error('Could not allocate the view.'));
@@ -143,6 +143,13 @@ function applyAdjustment() {
   adjustedDisplay = false;
   core._view_apply_adjustment();
   projector?.reset();
+}
+function readRamp(stops) {
+  const memory = core.HEAPU8.buffer;
+  return {
+    colors: new Uint8Array(memory, Number(core._view_colors()), stops * 4),
+    positions: new Float32Array(memory, Number(core._view_positions()), stops),
+  };
 }
 function paletteChanged(values) {
   if (values === colors) return;
@@ -161,10 +168,8 @@ function paletteChanged(values) {
     paint();
   } else {
     colorKey = key;
-    const ramp = paletteWithStops(seed, stops, contrast);
-    core.HEAPU8.set(ramp.colors, Number(core._view_colors()));
-    new Float32Array(core.HEAPU8.buffer, Number(core._view_positions()), stops).set(ramp.positions);
-    core._view_palette(stops, rotation, cycles, saturation, brightness);
+    if (!core._view_palette(seed, rotation, stops, cycles, saturation, contrast, brightness))
+      throw Error('Could not generate the palette.');
   }
   adjustedDisplay = false;
   projector?.reset();
@@ -175,27 +180,17 @@ function resize() {
   const box = canvas.getBoundingClientRect(), ratio = Math.min(2, Math.max(1, devicePixelRatio));
   const w = Math.max(1, Math.round(box.width * ratio)), h = Math.max(1, Math.round(box.height * ratio));
   if (canvas.width === w && canvas.height === h && core._view_pixels()) return;
+  controls?.cancelGesture();
   canvas.width = w; canvas.height = h;
   if (bitmap) { software.canvas.width = w; software.canvas.height = h; }
   // Fit the raster to the new pixel grid without changing the shared camera coordinates.
   update(true);
 }
 
-const at = event => {
-  const box = canvas.getBoundingClientRect();
-  return {x: (event.clientX - box.left) * canvas.width / box.width,
-          y: (event.clientY - box.top) * canvas.height / box.height};
-};
-const pointers = new Map();
-let pointerStart;
-function gesture() {
-  const [a, b] = pointers.values();
-  return b ? {x: (a.x + b.x)/2, y: (a.y + b.y)/2, span: Math.hypot(a.x-b.x,a.y-b.y)} : a;
-}
 // Combine input arriving between refreshes into one full-resolution projection.
-function requestView() {
+function requestView(waitForFrame = false) {
   const tick = document.timeline.currentTime;
-  if (tick !== inputFrame) {
+  if (!waitForFrame && tick !== inputFrame) {
     inputFrame = tick;
     inputPending = false;
     update();
@@ -206,40 +201,24 @@ function requestView() {
     publish();
   }
 }
-function beginPointerGesture() {
-  if (!pointers.size) return;
-  pointerStart = gesture();
+function beginMove(contacts) {
+  pinching = contacts === 2;
   core._view_begin_move();
 }
-canvas.onpointerdown = event => {
-  if (event.button || pointers.size === 2) return;
-  canvas.setPointerCapture(event.pointerId);
-  pointers.set(event.pointerId, at(event));
-  beginPointerGesture();
-};
-canvas.onpointermove = event => {
-  if (!pointers.has(event.pointerId)) return;
-  const from = pointerStart;
-  pointers.set(event.pointerId, at(event));
-  const to = gesture();
-  core._view_move(from.x, from.y, to.x, to.y, from.span && to.span ? to.span / from.span : 1);
-  requestView();
-};
-canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = event => {
-  if (pointers.delete(event.pointerId)) beginPointerGesture();
-};
-canvas.onwheel = event => {
-  event.preventDefault();
-  const p = at(event);
+function moveView(x, y, toX, toY, factor) {
+  core._view_move(x, y, toX, toY, factor);
+  // Chrome delivers each finger separately. Paint their combined camera once per refresh.
+  requestView(pinching);
+}
+function zoomView(x, y, octaves) {
   clearTimeout(wheelIdle);
   wheelIdle = setTimeout(() => {
     wheelIdle = 0;
     if (projecting) update();
     else { syncLink(); dispatch(); }
   }, 50);
-  const units = event.deltaMode === 1 ? 1/3 : event.deltaMode === 2 ? 80 : .01;
   applyAdjustment();
-  core._view_scroll(p.x, p.y, Math.log2(1.2) * Math.max(-240, Math.min(240, -event.deltaY * units)));
+  core._view_scroll(x, y, octaves);
   if (projector?.draw(ctx, fade, newPass)) {
     projecting = true;
     newPass = false;
@@ -249,8 +228,8 @@ canvas.onwheel = event => {
     controls?.refresh();
     dispatch();
   } else requestView();
-};
-slider.oninput = () => { core._view_depth(slider.valueAsNumber); update(); };
+}
+function setDepth(value) { core._view_depth(value); update(); }
 // The embedding page owns the viewer frame, including its resize control.
 const fullscreenTarget = window.frameElement?.closest('[data-viewer-fullscreen]') ?? viewport;
 const fullscreenDocument = fullscreenTarget.ownerDocument;
@@ -287,7 +266,7 @@ paletteChanged(initialColors());
 resize();
 new ResizeObserver(resize).observe(canvas);
 window.onhashchange = () => location.reload();
-controls = await mountFooter(viewport, paletteChanged, fragment);
+controls = await mountFooter(viewport, paletteChanged, readRamp, setDepth, fragment, zoomView, beginMove, moveView);
 if (window.frameElement) parent.postMessage({snapshotReady:true}, location.origin);
 if (params.has('test')) window.sharedViewer = {
   seek(x,y,z) { core._view_seek(x,y,z); update(); },
