@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MDEdit</title>
+<style>
+html,body { margin:0; height:100%; overflow:hidden; background:#fff; }
+@media (prefers-color-scheme: dark) { html,body { background:#121212; color:#f2f2f2; } }
+canvas { width:100%; height:100%; display:block; outline:none; }
+#notice { position:fixed; inset:0; padding:24px; font:16px system-ui; }
+</style>
+<canvas id="canvas" tabindex="0" aria-label="Markdown editor"></canvas>
+<div id="notice" role="status">Loading MDEdit...</div>
+<script type="module">
+import { startEditor } from './md-host.js?v=583f9998572afdfe';
+const canvas = document.querySelector('#canvas');
+const build = '583f9998572afdfe';
+const query = new URLSearchParams(location.search);
+const file = query.get('file');
+// ?welcome opens Welcome.md on every visit, as the landing page does.
+const welcome = !file && query.has('welcome');
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const notice = document.querySelector('#notice');
+document.title = 'MDEdit';
+canvas.addEventListener('keydown', event => {
+  // Document commands cancel the browser action; SDL still receives the key.
+  if (event.altKey || event.metaKey === event.ctrlKey) return;
+  if (['KeyS', 'KeyN', 'KeyO', 'KeyW', 'KeyQ'].includes(event.code) ||
+      (event.code === 'KeyB' && event.shiftKey))
+    event.preventDefault();
+}, true);
+startEditor(`./mdedit.js?v=${build}`, {
+  canvas, notice, name: 'MDEdit',
+  arguments: [...(file ? ['--file', file] : []), ...(welcome ? ['--welcome'] : []),
+              ...(dark ? ['--dark'] : [])],
+  locateFile(file, prefix) { return `${prefix}${file}?v=${build}`; },
+  onExit(code) {
+    canvas.hidden = true;
+    notice.hidden = false;
+    notice.textContent = code === 0
+      ? 'MDEdit is closed. Reload this page to open it again.'
+      : `MDEdit stopped (exit code ${code}). Reload this page to restart it.`;
+  }
+});
+</script>
+</html>
