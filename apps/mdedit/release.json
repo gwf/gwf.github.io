@@ -1,14 +1,14 @@
 {
   "id": "org.flake.mdedit",
   "name": "MDEdit",
-  "version": "0.2.3",
-  "build": "0.2.3",
+  "version": "0.2.4",
+  "build": "0.2.4",
   "homepage": "https://flake.org/apps/mdedit/",
-  "tag": "v0.2.3",
-  "commit": "2c92e66408590bf327df1925aa3e477f97cafbb0",
+  "tag": "v0.2.4",
+  "commit": "054d836d499d5ad8a82a7edc8d012e1788c628be",
   "sha256": {
-    "mdedit-macos-arm64.zip": "4696642354f4ed7bb4d4df2f59ebddfcf43d2be5419250c541c0b222eb85b829",
-    "mdedit-linux-amd64.deb": "03815328b99e2c1f8207a98842ebfcc36d2adb028cc350a72b0bcadb1cbbf929"
+    "mdedit-macos-arm64.zip": "50c436b81145d5a719141f6cf75c749c32f7a3357baa8d8d9d7e2fd4bf231a35",
+    "mdedit-linux-amd64.deb": "51b4ae515a4ce13d86c7b616d145873a2020b8ad0cadaa40dc894c21a5e1b16f"
   },
   "downloads": [
     "https://flake.org/downloads/mdedit/mdedit-macos-arm64.zip",
