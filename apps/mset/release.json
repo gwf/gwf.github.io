@@ -1,0 +1,13 @@
+{
+  "id": "org.flake.mset",
+  "name": "mset",
+  "version": "0.2.7",
+  "build": "4",
+  "homepage": "https://flake.org/apps/mset/",
+  "tag": "v0.2.7",
+  "commit": "aeb2e6f05cebdc3efd0bb1379e1349890cc8132a",
+  "downloads": [
+    "https://flake.org/downloads/mset/mset-macos-arm64.zip",
+    "https://flake.org/downloads/mset/mset-linux-amd64.deb"
+  ]
+}
