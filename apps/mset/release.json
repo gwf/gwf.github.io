@@ -4,8 +4,8 @@
   "version": "0.2.7",
   "build": "4",
   "homepage": "https://flake.org/apps/mset/",
-  "tag": "v0.2.7",
-  "commit": "aeb2e6f05cebdc3efd0bb1379e1349890cc8132a",
+  "tag": "v0.2.7+refresh.556ed4e",
+  "commit": "556ed4ed2be579b5ec452f4fd2dfa952c2cf46f4",
   "downloads": [
     "https://flake.org/downloads/mset/mset-macos-arm64.zip",
     "https://flake.org/downloads/mset/mset-linux-amd64.deb"
