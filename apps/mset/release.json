@@ -1,11 +1,15 @@
 {
   "id": "org.flake.mset",
   "name": "mset",
-  "version": "0.2.7",
-  "build": "4",
+  "version": "0.2.8",
+  "build": "5",
   "homepage": "https://flake.org/apps/mset/",
-  "tag": "v0.2.7+refresh.556ed4e",
-  "commit": "556ed4ed2be579b5ec452f4fd2dfa952c2cf46f4",
+  "tag": "v0.2.8",
+  "commit": "4555bdab2f87990703e4e4d5481fa811664afefb",
+  "sha256": {
+    "mset-macos-arm64.zip": "d6781be1084dc22a68f41fd05176c11065f7c97ed82bae8d974e1d3aa8d116d7",
+    "mset-linux-amd64.deb": "9ebbb34a3ee56a9f940996f51deace30a91265e36ac6745e2bfdddfbffcbcbfd"
+  },
   "downloads": [
     "https://flake.org/downloads/mset/mset-macos-arm64.zip",
     "https://flake.org/downloads/mset/mset-linux-amd64.deb"
