@@ -1,0 +1,13 @@
+{
+  "id": "org.flake.mdedit",
+  "name": "MDEdit",
+  "version": "0.2.1",
+  "build": "0.2.1",
+  "homepage": "https://flake.org/apps/mdedit/",
+  "tag": "v0.2.1",
+  "commit": "2e8279e6a11c3c7f400d1d297b7b8e49b9608dfa",
+  "downloads": [
+    "https://flake.org/downloads/mdedit/mdedit-macos-arm64.zip",
+    "https://flake.org/downloads/mdedit/mdedit-linux-amd64.deb"
+  ]
+}
