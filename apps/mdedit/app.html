@@ -12,11 +12,12 @@ canvas { width:100%; height:100%; display:block; outline:none; }
 <canvas id="canvas" tabindex="0" aria-label="Markdown editor"></canvas>
 <div id="notice" role="status">Loading MDEdit...</div>
 <script type="module">
-import { startEditor } from './md-host.js?v=583f9998572afdfe';
+import { startEditor } from './md-host.js?v=0bd67e7c52e0ce76';
 const canvas = document.querySelector('#canvas');
-const build = '583f9998572afdfe';
+const build = '0bd67e7c52e0ce76';
 const query = new URLSearchParams(location.search);
 const file = query.get('file');
+const session = query.get('session');
 // ?welcome opens Welcome.md on every visit, as the landing page does.
 const welcome = !file && query.has('welcome');
 const dark = matchMedia('(prefers-color-scheme: dark)').matches;
@@ -31,7 +32,8 @@ canvas.addEventListener('keydown', event => {
 }, true);
 startEditor(`./mdedit.js?v=${build}`, {
   canvas, notice, name: 'MDEdit',
-  arguments: [...(file ? ['--file', file] : []), ...(welcome ? ['--welcome'] : []),
+  arguments: [...(file ? ['--file', file] : []), ...(session ? ['--session', session] : []),
+              ...(welcome ? ['--welcome'] : []),
               ...(dark ? ['--dark'] : [])],
   locateFile(file, prefix) { return `${prefix}${file}?v=${build}`; },
   onExit(code) {
