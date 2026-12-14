@@ -1,0 +1,15 @@
+{
+  "start_url": "./",
+  "name": "MSet",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "app-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ],
+  "scope": "./",
+  "background_color": "#101112",
+  "theme_color": "#101112"
+}
