@@ -1,4 +1,4 @@
-import {viewerURL} from './share.js';
+import {replaceViewURL, viewerURL} from './share.js';
 
 const viewer = document.getElementById('viewer');
 const snapshot = document.getElementById('snapshot');
@@ -17,11 +17,11 @@ function save() {
   timer = undefined;
   const hash = viewer.contentWindow.location.hash;
   if (!hash.startsWith('#view=')) return;
-  if (hash !== location.hash) history.replaceState(null, '', hash);
   if (hash !== saved) {
     try { localStorage.setItem(key, hash); saved = hash; }
     catch { warning.textContent = 'This browser cannot save your view.'; }
   }
+  replaceViewURL(hash);
 }
 window.addEventListener('message', event => {
   if (event.source !== viewer.contentWindow || event.origin !== location.origin) return;
@@ -44,7 +44,7 @@ document.getElementById('home').onclick = () => {
   timer = undefined;
   options.hidePopover();
   snapshot.disabled = true;
-  history.replaceState(null, '', location.pathname);
+  replaceViewURL(location.pathname);
   viewer.contentWindow.location.replace(viewerURL(''));
 };
 snapshot.onclick = () => {
