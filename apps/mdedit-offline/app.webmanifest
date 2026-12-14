@@ -1,0 +1,14 @@
+{
+  "start_url": "./",
+  "name": "MDEdit",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "app-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ],
+  "scope": "./",
+  "background_color": "#f6f7fa"
+}
