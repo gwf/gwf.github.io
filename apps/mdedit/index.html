@@ -5,8 +5,14 @@
 <meta name="theme-color" content="#141514">
 <meta name="description" content="A Markdown editor that formats as you type, written in x2c. Use it in your browser, as a native app for macOS and Linux, or as a component in your own x2c program.">
 <title>MDEdit — Markdown editor · flake.org</title>
-<link rel="icon" type="image/png" sizes="1024x1024" href="./app-icon.png">
-<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" href="../mdedit-offline/app-icon.png">
+<link rel="apple-touch-icon" href="../mdedit-offline/app-icon.png">
+<link rel="manifest" href="../mdedit-offline/app.webmanifest">
+<script>
+if (window.top === window && (navigator.standalone || matchMedia('(display-mode: standalone)').matches)) {
+  location.replace('../mdedit-offline/');
+}
+</script>
 <link rel="canonical" href="https://flake.org/apps/mdedit/">
 <link rel="stylesheet" href="landing.css">
 <header class="wrap masthead">
@@ -29,7 +35,7 @@
       <noscript>This editor requires JavaScript and WebAssembly.</noscript>
     </div>
     <div class="tools">
-      <p>Type to edit <span aria-hidden="true">·</span> Command-S or Ctrl-S saves the note in this browser</p>
+      <p>Type to edit <span class="save-shortcut"><span aria-hidden="true">·</span> Command-S or Ctrl-S saves the note in this browser</span></p>
       <div class="actions">
         <a id="open-view" href="?full"><span aria-hidden="true">⛶</span> Full page</a>
       </div>

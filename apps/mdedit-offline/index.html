@@ -6,94 +6,90 @@
 <meta name="theme-color" content="#191b20" media="(prefers-color-scheme:dark)">
 <meta name="description" content="Write Markdown offline. Keep drafts here or take a copy to another device.">
 <title>MDEdit</title>
-<link rel="icon" href="app-icon.png">
+<link rel="manifest" href="./app.webmanifest">
 <link rel="apple-touch-icon" href="app-icon.png">
-<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="app-icon.png">
+<script type="module">
+// The inline installer runs independently of the application runtime.
+const status = document.getElementById('offline');
+const transient = status?.hasAttribute('data-transient');
+let hide;
+if (transient) {
+  const style = document.createElement('style');
+  style.textContent = `
+    #offline[data-transient]:not([hidden]) {
+      position: fixed; z-index: 1; top: calc(env(safe-area-inset-top, 0px) + 4px);
+      left: 50%; transform: translateX(-50%); pointer-events: none;
+      display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 120px);
+      padding: 8px 12px; border-radius: 12px; background: #202020f7; color: white;
+      box-shadow: 0 4px 14px #0003; font: 500 clamp(12px, 3.6vw, 14px)/1.25 system-ui, sans-serif;
+    }
+    #offline[data-state="notice"] { padding-block: 3px; font-size: 12px; text-align: center; }
+    #offline[data-state="preparing"]::before {
+      content: ""; flex-shrink: 0; width: 13px; height: 13px; border: 2px solid #ffffff50;
+      border-top-color: white; border-radius: 50%; animation: offline-spin .85s linear infinite;
+    }
+    @keyframes offline-spin { to { transform: rotate(1turn); } }
+    @media (prefers-reduced-motion: reduce) { #offline[data-state]::before { animation: none; } }
+    #offline[data-state="ready"]::before {
+      content: ""; width: 5px; height: 11px; margin: 0 3px 3px; color: #83e5af;
+      border: solid; border-width: 0 2px 2px 0; transform: rotate(35deg);
+    }
+  `;
+  document.head.append(style);
+}
+function show(message, state = 'notice') {
+  if (!status) return;
+  status.textContent = message;
+  if (!transient) return;
+  clearTimeout(hide);
+  status.dataset.state = state;
+  status.hidden = false;
+  if (state !== 'preparing')
+    hide = setTimeout(() => { status.hidden = true; }, state === 'ready' ? 2000 : 5000);
+}
+async function install() {
+  const workers = navigator.serviceWorker;
+  if (!workers) throw Error('Use HTTPS or localhost.');
+  const first = !workers.controller;
+  if (transient && first) show('Preparing offline access', 'preparing');
+  const registration = await workers.register('./worker.js', {updateViaCache:'none'});
+  function watch() {
+    const next = registration.installing;
+    const updating = !!next && !!registration.active;
+    function report() {
+      if (updating && next?.state === 'activated')
+        show('Update ready. Reopen the app to use it.');
+      else if (registration.waiting && registration.active)
+        show('Update ready. Close all app windows and reopen.');
+      else if (registration.active?.state === 'activated') {
+        if (!transient || (first && status.dataset.state === 'preparing')) show('Ready offline', 'ready');
+      } else if (next?.state === 'redundant') show('Offline setup failed. Reopen while online.');
+    }
+    next?.addEventListener('statechange', report);
+    registration.active?.addEventListener('statechange', report);
+    report();
+  }
+  registration.onupdatefound = watch;
+  watch();
+}
+install().catch(error => show('Offline access unavailable. ' + error.message));
+</script>
 <style>
-  :root { color-scheme:light dark; font:16px/1.4 system-ui,sans-serif;
-    --sheet:light-dark(#f6f7fa,#191b20); --line:light-dark(#d9dfe8,#3b414b);
-    --ink:light-dark(#212531,#f5f6fa); --muted:light-dark(#596475,#b9c2d3);
-    --accent:light-dark(#2056b6,#a8c8ff); background:var(--sheet); color:var(--ink); }
-  * { box-sizing:border-box; }
-  body { margin:0; overflow:hidden; }
-  main { position:absolute; top:0; width:100%; height:100dvh; display:grid; grid-template-rows:minmax(0,1fr) auto; }
-  canvas { display:block; width:100%; height:100%; touch-action:none; outline:none; }
-  #notice:not([hidden]) { position:absolute; inset:0; padding:32px; background:var(--sheet); overflow:auto; }
-  #notice textarea { width:100%; }
-  footer { display:flex; align-items:center; justify-content:space-between; padding:3px 8px; gap:4px; border-top:1px solid var(--line); }
-  button,a,input { color:inherit; font:inherit; }
-  button,a { border:0; background:none; display:flex; justify-content:center; align-items:center; gap:.45em;
-    padding:0 10px; min-height:44px; min-width:44px; border-radius:10px; text-decoration:none; cursor:pointer; }
-  button:disabled { opacity:.45; cursor:default; }
-  button:active,a:active { background:#8088952b; }
-  @media (hover:hover) { button:hover,a:hover { background:#80889522; } }
-  footer button, .primary { color:var(--accent); font-weight:600; }
-  #files img { border-radius:6px; }
-  #draft { font-size:13px; color:var(--muted); text-align:center; }
-  #keyboard[aria-pressed=true] { background:var(--accent); color:var(--sheet); }
-  #paste { font-size:14px; }
-  #draft[data-state="3"], #alert { color:light-dark(#a02d20,#ffa58a); }
-  dialog { border:1px solid var(--line); border-radius:20px; width:min(354px,94vw);
-    max-height:92dvh; color:inherit; padding:14px; background:var(--sheet); box-shadow:0 12px 50px #0002; }
-  dialog::backdrop { background:#141b286b; }
-  header { display:flex; justify-content:space-between; align-items:center; padding-left:10px; gap:4px; }
-  h1 { margin:0; font-size:19px; }
-  section { border-block:1px solid var(--line); margin:6px 0; padding:6px 0; }
-  section button,section a { width:100%; justify-content:flex-start; }
-  p, label { display:block; margin:10px; font-size:14px; color:var(--muted); overflow-wrap:anywhere; }
-  #offline { display:block; font-size:14px; margin:12px 10px 4px; font-weight:600; }
-  #licenses { justify-content:start; color:var(--accent); font-size:14px; }
-  #title { display:block; box-sizing:border-box; padding:10px; width:100%; font-size:16px;
-    border:1px solid var(--line); border-radius:8px; margin-top:6px; }
-  #keys { position:absolute; bottom:4px; right:5px; width:1px; height:1px; opacity:0; font-size:16px; padding:0; pointer-events:none; }
-  [hidden], #alert:empty { display:none; }
-  @media (display-mode:standalone) { #install { display:none; } }
+  :root { color-scheme: light dark; font: 16px/1.4 system-ui,sans-serif; }
+  body { margin: 0; overflow: hidden; }
+  main { position: fixed; inset: 0; }
+  canvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+  #keys { position: fixed; inset: 0 auto auto 0; opacity: 0; width: 1px; height: 1px;
+    font-size: 16px; pointer-events: none; }
+  #notice { position: fixed; inset: 0; padding: 24px; overflow: auto; background: Canvas; color: CanvasText; }
+  #notice textarea { width: 100%; max-width: 52em; box-sizing: border-box; }
 </style>
 <main>
   <canvas id="canvas" tabindex="0" aria-label="Markdown editor"></canvas>
-  <div id="notice" role="status">Opening MDEdit...</div>
-  <footer>
-    <button id="files" aria-haspopup="dialog" disabled><img alt="" src="app-icon.png" width="24" height="24">Files</button>
-    <output id="draft">Opening...</output>
-    <button id="paste" hidden>Paste</button>
-    <button id="keyboard" disabled aria-label="Keyboard" aria-pressed="false">
-      <svg width="27" height="23" viewBox="0 0 28 22" fill="none" stroke="currentColor" stroke-width="1.6">
-        <rect x="1" y="3" width="26" height="17" rx="3"/>
-        <path stroke-linecap="round" d="M5 8h.5m4 0h.5m4 0h.5m4 0h.5m4 0h.5M5 12h.5m4 0h.5m4 0h.5m4 0h.5m4 0h.5M9 16h10"/>
-      </svg>
-    </button>
-  </footer>
-  <textarea id="keys" tabindex="-1" aria-label="Type in the editor" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+  <textarea id="keys" aria-label="Markdown input" tabindex="-1" autocapitalize="sentences" spellcheck="false"></textarea>
 </main>
-<dialog id="actions" aria-labelledby="heading">
-  <header><h1 id="heading">Files</h1><button id="done" class="primary">Done</button></header>
-  <div id="menu">
-    <section>
-      <button id="new">New note</button>
-      <button id="import">Import a copy...</button>
-      <input type="file" id="picker" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden>
-      <button id="save">Save note</button>
-      <button id="export">Export Markdown...</button>
-    </section>
-    <output id="offline">Preparing offline access...</output>
-    <p>Notes stay in this browser or installed app. Export a copy before clearing website data.</p>
-    <p id="install">On iPhone, use Share, then Add to Home Screen. Open the new icon once while online.</p>
-    <a id="licenses" href="./notices.txt" target="_blank" rel="noopener">Licenses and notices</a>
-  </div>
-  <form id="create" hidden>
-    <label>Note name<input id="title" maxlength="120" required autocomplete="off"></label>
-    <p id="details"></p>
-    <button type="submit" class="primary">Create note</button>
-  </form>
-  <div id="copy" hidden>
-    <p id="filename"></p>
-    <section>
-      <a id="download" class="primary" download>Download Markdown</a>
-      <button id="share" hidden>Share file...</button>
-    </section>
-    <p>This copy includes your latest edits. It leaves the original file and the local draft unchanged.</p>
-  </div>
-  <p id="alert" role="alert"></p>
-</dialog>
-<script type="module" src="app.js"></script>
+<div id="notice" role="status">Loading MDEdit...</div>
+<output id="offline" data-transient hidden></output>
+<script type="module" src="./app.js"></script>
 </html>

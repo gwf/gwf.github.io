@@ -1,1 +1,1 @@
-export const appIdentity = {"id": "org.flake.mdedit.offline", "name": "MDEdit", "version": "0.2.6", "build": "0.2.6", "homepage": "https://flake.org/apps/mdedit-offline/", "commit": "1188ae07c7057956cc22d1640367cce26a3d189a", "support": "https://github.com/gwf/x2c-mdedit/issues"};
+export const appIdentity = {"id": "org.flake.mdedit.offline", "name": "MDEdit", "version": "0.2.6", "build": "0.2.6", "homepage": "https://flake.org/apps/mdedit-offline/", "commit": "bc9842df18901bc921ca07469a44fb758bf12d53", "support": "https://github.com/gwf/x2c-mdedit/issues"};
