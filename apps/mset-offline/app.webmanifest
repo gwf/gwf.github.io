@@ -7,15 +7,9 @@
       "src": "app-icon.png",
       "sizes": "1024x1024",
       "type": "image/png"
-    },
-    {
-      "src": "app-icon.png",
-      "sizes": "1024x1024",
-      "type": "image/png",
-      "purpose": "maskable"
     }
   ],
-  "scope": "./",
   "background_color": "#101112",
-  "theme_color": "#101112"
+  "theme_color": "#101112",
+  "scope": "./"
 }
