@@ -37,7 +37,7 @@ function escape(event) {
 document.addEventListener('keydown', escape);
 // Keyboard events stay inside an iframe. Listen after the viewer's popup handlers.
 frame.addEventListener('load', () => frame.contentDocument.addEventListener('keydown', escape));
-frame.src = viewerURL(fragment);
+frame.src = 'guide.html' + fragment;
 window.addEventListener('hashchange', event => {
   const hash = new URL(event.newURL).hash;
   if (hash.startsWith('#view=') && hash !== currentView()) {

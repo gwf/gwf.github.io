@@ -1,1 +1,1 @@
-export const appIdentity = {"id": "org.flake.mset", "name": "MSet", "version": "0.2.12", "build": "9", "homepage": "https://flake.org/apps/mset/", "commit": "54bb65e03bfa40c493363e54ca14f2172440e010", "support": "https://github.com/gwf/x2c-mset/issues"};
+export const appIdentity = {"id": "org.flake.mset", "name": "MSet", "version": "0.2.12", "build": "9", "homepage": "https://flake.org/apps/mset/", "commit": "85d9ec755c75dd79b25ca3e4e7b9553bc75a0065", "support": "https://github.com/gwf/x2c-mset/issues"};

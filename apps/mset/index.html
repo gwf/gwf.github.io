@@ -5,9 +5,14 @@
 <meta name="theme-color" content="#141514">
 <meta name="description" content="Explore the Mandelbrot set in your browser. Pan, zoom, change the palette, and share or embed the view you find.">
 <title>MSet — Mandelbrot explorer · flake.org</title>
-<link rel="icon" href="./app-icon.png">
-<link rel="apple-touch-icon" href="./app-icon.png">
-<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" href="../mset-offline/app-icon.png">
+<link rel="apple-touch-icon" href="../mset-offline/app-icon.png">
+<link rel="manifest" href="../mset-offline/app.webmanifest">
+<script>
+if (window.top === window && (navigator.standalone || matchMedia('(display-mode: standalone)').matches)) {
+ location.replace('../mset-offline/' + location.hash);
+}
+</script>
 <link rel="canonical" href="https://flake.org/apps/mset/">
 <link rel="stylesheet" href="landing.css">
 <header class="wrap masthead">
@@ -20,7 +25,7 @@
       <p>An interactive Mandelbrot explorer.<br>Follow the boundary to see finer detail.</p>
     </div>
     <div id="stage" data-viewer-fullscreen>
-      <iframe id="viewer" title="Interactive Mandelbrot explorer" allow="fullscreen; clipboard-write; web-share" allowfullscreen></iframe>
+      <iframe data-mset-app id="viewer" title="Interactive Mandelbrot explorer" allow="fullscreen; clipboard-write; web-share" allowfullscreen></iframe>
       <button type="button" id="back-view" aria-keyshortcuts="Escape"><span aria-hidden="true">←</span> Back to MSet</button>
       <noscript>This explorer requires JavaScript and WebAssembly.</noscript>
     </div>
@@ -37,7 +42,7 @@
     <div class="guide-grid">
       <section><h3>Find a boundary</h3><p>Scroll up at the edge of the black region. Drag along a filament, then pause for finer detail.</p></section>
       <section><h3>Change the colors</h3><p>Move to or tap the lower edge. Try the palette arrows or open the dials to adjust the details.</p></section>
-      <section><h3>Keep a view</h3><p>Save a PNG with Download snapshot. Open Help &amp; Share <span aria-hidden="true">ⓘ</span> to copy a link or embed the viewer.</p></section>
+      <section><h3>Keep a view</h3><p>Save a PNG with Download snapshot. Open the MSet menu <span aria-hidden="true">•••</span> to copy a link or embed the viewer.</p></section>
     </div>
   </section>
   <section id="install" aria-labelledby="install-title">
