@@ -23,9 +23,9 @@ main { position: fixed; inset: 0; }
 <script type="module">
 import {showAppFailure, watchWasmFailures} from './app-support.js';
 import {appIdentity} from './app-identity.js';
-import { startEditor } from './md-host.js?v=4b42a36b6a4b209b';
+import { startEditor } from './md-host.js?v=c561c0fc92140709';
 const canvas = document.querySelector('#canvas');
-const build = '4b42a36b6a4b209b';
+const build = 'c561c0fc92140709';
 const query = new URLSearchParams(location.search);
 const file = query.get('file');
 const session = query.get('session');
@@ -184,7 +184,7 @@ canvas.addEventListener('keydown', event => {
     event.preventDefault();
 }, true);
 startEditor(`./mdedit.js?v=${build}`, {
-  canvas, notice, mobile, memory64Required:false, name: appIdentity.name,
+  canvas, notice, mobile, memory64Required:true, name: appIdentity.name,
   onFailure(message, cause) { showAppFailure(notice, appIdentity, message, cause); },
   arguments: [...(file ? ['--file', file] : []), ...(session ? ['--session', session] : []),
               ...(welcome ? ['--welcome'] : []),
