@@ -23,9 +23,9 @@ main { position: fixed; inset: 0; }
 <script type="module">
 import {showAppFailure, watchWasmFailures} from './app-support.js';
 import {appIdentity} from './app-identity.js';
-import { startEditor } from './md-host.js?v=c561c0fc92140709';
+import { startEditor } from './md-host.js?v=87adc3a408611f42';
 const canvas = document.querySelector('#canvas');
-const build = 'c561c0fc92140709';
+const build = '87adc3a408611f42';
 const query = new URLSearchParams(location.search);
 const file = query.get('file');
 const session = query.get('session');
